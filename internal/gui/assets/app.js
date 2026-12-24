@@ -22561,13 +22561,12 @@ if (mode === "window" && window.bootPrefs?.pin && !web) {
 } else $("#pin").remove();
 
 // reload the config files when the panel comes back into view
-// The magpie in the corner flaps and wags its tail as the window opens and
-// when the pointer comes over it.
+// Pulse the M brand mark when the window opens or the pointer comes over it.
 function wag() {
   const logo = document.querySelector(".brand .logo");
   if (!logo || logo.classList.contains("wag") || calm()) return;
   logo.classList.add("wag");
-  logo.querySelector(".tail").addEventListener("animationend", () => logo.classList.remove("wag"), { once: true });
+  logo.querySelector(".model-mark").addEventListener("animationend", () => logo.classList.remove("wag"), { once: true });
 }
 document.querySelector(".brand")?.addEventListener("mouseenter", wag);
 setTimeout(wag, 250);

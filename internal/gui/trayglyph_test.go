@@ -69,70 +69,48 @@ func TestTrayIconPerOS(t *testing.T) {
 	}
 }
 
-// everyxlol on X: on a low-DPI GNOME bar the line round the bird's belly
-// was gone. GNOME draws the 16px pixmap (32 at 2x); scaled down from the
-// Mac's 44px bird the ring was a quarter of a pixel and drew as a faint
-// grey. The Linux tray has a bird hinted for each size a bar draws, in
-// which the ring is a pixel at least and solid; the Mac's 44px bird has it
-// too, at 22pt.
-func TestTrayBellyRingSolid(t *testing.T) {
+// Every native M mark stays symmetric, readable and transparent outside
+// the silhouette, including the smallest Linux pixmap.
+func TestTrayModelMarkLegible(t *testing.T) {
 	birds := linuxTrayBirds(trayGlyphLight)
 	var sizes []int
+	imgs := map[string]image.Image{}
 	for _, b := range birds {
-		sizes = append(sizes, b.Bounds().Dx())
+		n := b.Bounds().Dx()
+		sizes = append(sizes, n)
+		imgs[fmt.Sprintf("linux %dpx", n)] = b
 	}
 	for _, want := range []int{16, 22, 24, 32, 44, 48} {
 		if !slices.Contains(sizes, want) {
-			t.Errorf("Linux tray birds %v: no %dpx, which a bar draws at", sizes, want)
+			t.Errorf("Linux tray sizes %v: missing %dpx", sizes, want)
 		}
 	}
 	if !slices.IsSorted(sizes) {
-		t.Errorf("Linux tray birds %v: want the smallest first", sizes)
+		t.Error("Linux tray sizes are not sorted")
 	}
 	mac, err := png.Decode(bytes.NewReader(trayIcon))
 	if err != nil {
 		t.Fatal(err)
 	}
-	imgs := map[string]image.Image{"tray.png": mac}
-	for _, b := range birds {
-		imgs[fmt.Sprintf("linux %dpx", b.Bounds().Dx())] = b
-	}
+	imgs["tray.png"] = mac
 	for name, img := range imgs {
-		if n := bellyRing(img); n < 3 {
-			t.Errorf("%s: the belly's ring is solid in %d columns, want it a solid pixel along its bottom", name, n)
+		b := img.Bounds()
+		n := b.Dx()
+		alpha := func(x, y int) int {
+			return int(color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA).A)
+		}
+		for y := 0; y < n; y++ {
+			for x := 0; x < n/2; x++ {
+				d := alpha(x, y) - alpha(n-1-x, y)
+				if d < -8 || d > 8 {
+					t.Fatalf("%s is not symmetric at %d,%d", name, x, y)
+				}
+			}
+		}
+		if alpha(n/2, n/4) > 16 || alpha(n/2, 3*n/4) > 16 || alpha(n/2, n/2) < 200 {
+			t.Errorf("%s: M must have open top and bottom valleys and a solid center", name)
 		}
 	}
-}
-
-// bellyRing counts the columns of the bird's right half in which the
-// lowest run of the bird has a hole above it and the bird again above
-// that (the belly's ring under the hole), and that run has a pixel of 0.9
-// alpha or more.
-func bellyRing(img image.Image) int {
-	b := img.Bounds()
-	alpha := func(x, y int) uint8 { return color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA).A }
-	solid := 0
-	for x := b.Min.X + b.Dx()/2; x < b.Max.X; x++ {
-		y := b.Max.Y - 1
-		for y >= b.Min.Y && alpha(x, y) == 0 {
-			y--
-		}
-		var top uint8
-		for y >= b.Min.Y && alpha(x, y) >= 64 {
-			top = max(top, alpha(x, y))
-			y--
-		}
-		for y >= b.Min.Y && alpha(x, y) < 64 {
-			y--
-		}
-		if y < b.Min.Y || top == 0 {
-			continue // no ring and hole here: the body, or nothing
-		}
-		if top >= 230 {
-			solid++
-		}
-	}
-	return solid
 }
 
 // The portal's color-scheme: 1 prefers dark, 2 light, 0 neither; Read

@@ -336,6 +336,12 @@ body:not(.window.linux) #winclose { display: none; }
    hover. It moves in pieces cut from the logo, and is drawn whole at rest, so
    the cuts never show. */
 .logo svg { display: block; overflow: visible; }
+.brand .logo .model-mark { transform-box: view-box; transform-origin: 22px 22px; }
+.brand .logo.wag .model-mark { animation: model-mark-pulse .9s ease-in-out; }
+@keyframes model-mark-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.075); }
+}
 .logo .parts, .logo.wag .whole { display: none; }
 .logo.wag .parts { display: inline; }
 .logo .tail { transform-box: view-box; transform-origin: 14px 22px; }

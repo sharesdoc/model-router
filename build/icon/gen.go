@@ -1,17 +1,17 @@
 //go:build ignore
 
 // Icon generator. The macOS app uses the approved blue-violet M artwork.
-// Tray and Windows status graphics retain the original animated bird.
+// The macOS/Linux tray uses the M silhouette, with a pulse for activity.
+// Windows retains its original tile.
 // magpie.svg is the full bird drawing, its belly, shoulder and the slits in its
 // tail cut out of the black; the Windows tile uses it from 64px up.
-// magpie-small.svg drops the eye, which would only be a speck; the tray and
-// the smaller tiles use it, and so does the header in
-// internal/gui/assets/index.html.
+// magpie-small.svg is the legacy small bird used by Windows tiles.
+// The main-window M path is mirrored in internal/gui/assets/index.html.
 //
 //	go run build/icon/gen.go tray internal/gui/tray.png     # 44px black template icon (macOS menu bar)
 //	go run build/icon/gen.go tray-flap internal/gui/trayflap # its frames when clicked (a size after the folder for a bigger look)
-//	go run build/icon/gen.go tray-loop internal/gui/trayloop # its wingbeat, looped while requests are in flight
-//	go run build/icon/gen.go tray-linux internal/gui/traylinux # the Linux tray's bird, one PNG for each size a bar asks for
+//	go run build/icon/gen.go tray-loop internal/gui/trayloop # its pulse, looped while requests are in flight
+//	go run build/icon/gen.go tray-linux internal/gui/traylinux # the Linux tray's M, one PNG for each size a bar asks for
 //	go run build/icon/gen.go app 64 internal/gui/icon.png   # app icon at a given size
 //	go run build/icon/gen.go win 256 build/windows/icon-256.png # the Windows tile, filling its square
 //	go run build/icon/gen.go win-ico internal/gui/icon-windows.ico # it at the tray's sizes, one .ico
@@ -61,7 +61,7 @@ func main() {
 		}
 		return
 	case len(os.Args) == 3 && os.Args[1] == "tray-loop":
-		if err := trayFrames(os.Args[2], "loop", 44, loopFrames, 0, loopWing, loopTail, loopBob); err != nil {
+		if err := modelTrayFrames(os.Args[2], "loop", 44, loopFrames, 0); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -113,20 +113,48 @@ func main() {
 	}
 }
 
-// trayK is the tray bird's size in its 22pt square: drawn to the edges it
-// was a full 22pt wide, bigger than the menu bar's own glyphs (@SherlockYoYo:
-// 感觉这只鸟有些大); at .8 it is about 18pt by 14pt, centred.
-const trayK = 0.8
+// The monochrome M is optically sized for a 22pt macOS menu bar at 2x.
+// Keep this path in sync with the GUI header and favicon.
+const modelMarkPath = "M3 8 L12 8 L22 19 L32 8 L41 8 L41 36 L31 36 L31 20 L22 30 L13 20 L13 36 L3 36 Z"
+const modelMarkRest = 0.86
+const trayK = 0.8 // legacy bird frame helpers
 
-// tray draws the silhouette as a macOS template image (black + alpha),
-// 22pt at 2x. Its belly is a ring 0.6 of a unit wide, half a pixel here
-// and a quarter on a 1x screen, which draws it at 22px: hinted, the ring is
-// a pixel at least (everyxlol on X: 喜鹊肚子那里的细线直接没了).
+func modelMark(n int, scale, opacity float64) image.Image {
+	k := float64(n) * scale / 44
+	off := float64(n) / 2 * (1 - scale)
+	cov := coverage(parse(` d="`+modelMarkPath+`"`), n, 8, k, off, off)
+	for i := range cov {
+		cov[i] *= opacity
+	}
+	return black(n, cov)
+}
+
 func tray() image.Image {
-	const S = 44
-	off := S / 2 * (1 - trayK)
-	k := float64(S) * trayK / 44
-	return black(S, hinted(S, k, off, off, macHint(S)))
+	return modelMark(44, modelMarkRest, 1)
+}
+
+// Keep the existing frame schedule, including loop-00 identical to tray.png.
+// The busy loop varies scale and opacity with distinct successive poses.
+func modelTrayFrames(dir, name string, size, frames, from int) error {
+	for f := from; f < frames; f++ {
+		t := float64(f) / float64(frames)
+		wave := math.Sin(math.Pi * t)
+		scale, opacity := modelMarkRest+0.07*wave, 1.0
+		if name == "loop" {
+			scale = modelMarkRest + 0.065*wave
+			opacity = 1 - 0.22*wave*(0.8+0.2*math.Cos(math.Pi*t))
+		}
+		out, err := os.Create(fmt.Sprintf("%s/%s-%02d.png", dir, name, f))
+		if err != nil {
+			return err
+		}
+		err = png.Encode(out, modelMark(size, scale, opacity))
+		out.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // macHint is trayHint for the menu bar's bird, which moves up or down only:
@@ -178,13 +206,11 @@ var linuxTraySizes = []int{16, 20, 22, 24, 32, 40, 44, 48, 64}
 // bird-<n>.png, black on transparency: magpie tints it to the bar.
 func trayLinux(dir string) error {
 	for _, n := range linuxTraySizes {
-		k := float64(n) * linuxTrayK / 44
-		off := float64(n) / 2 * (1 - linuxTrayK)
 		f, err := os.Create(fmt.Sprintf("%s/bird-%d.png", dir, n))
 		if err != nil {
 			return err
 		}
-		err = png.Encode(f, black(n, hinted(n, k, off, off, trayHint(n))))
+		err = png.Encode(f, modelMark(n, 0.94, 1))
 		f.Close()
 		if err != nil {
 			return err
@@ -398,7 +424,7 @@ const loopFrames = 12
 // both ends left out. Each is hinted as tray() is: moved as far onto the
 // grid, and each piece's rim as wide, so the ring doesn't thin as it flaps.
 func trayFlap(dir string, S int) error {
-	return trayFrames(dir, "flap", S, int(math.Round(flapSecs/flapEvery)), 1, wingKeys, tailKeys, bobKeys)
+	return modelTrayFrames(dir, "flap", S, int(math.Round(flapSecs/flapEvery)), 1)
 }
 
 // trayFrames writes frames from to n-1 of n, each at its fraction of an
