@@ -1,5 +1,10 @@
 # GUI app shell
 
+## Model Router application icon
+
+The macOS application icon is the approved blue-violet geometric M. The source PNG series is in [build/icon/model-router](../../build/icon/model-router); `make icons` copies those exact images to the embedded GUI icons, produces the legacy ICNS, and updates the Icon Composer artwork. `make app` packages the ICNS and compiles the Icon Composer source into the bundle when the installed Xcode supports it. Otherwise [package-icon.sh](../../build/darwin/package-icon.sh) omits the asset catalog and its plist icon name, leaving the ICNS as the fallback. The Dock reopen action still opens the main window, but does not play the bird-shaped Dock animation on the M; the existing menu-bar status glyph and its animations are unchanged.
+
+
 The desktop app has a tray (menu bar) icon whose click drops a compact
 panel, and a regular window. Both show one small web UI served from
 embedded assets. The page talks to Go over a JSON API on the same handler,

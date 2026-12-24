@@ -1,9 +1,9 @@
 //go:build ignore
 
-// Icon generator. Everything magpie shows is drawn from one bird: a round
-// little magpie in profile, tail cocked, black and white, on a 44-unit grid.
-// magpie.svg is the full drawing, its belly, shoulder and the slits in its
-// tail cut out of the black; the app tile uses it from 64px up.
+// Icon generator. The macOS app uses the approved blue-violet M artwork.
+// Tray and Windows status graphics retain the original animated bird.
+// magpie.svg is the full bird drawing, its belly, shoulder and the slits in its
+// tail cut out of the black; the Windows tile uses it from 64px up.
 // magpie-small.svg drops the eye, which would only be a speck; the tray and
 // the smaller tiles use it, and so does the header in
 // internal/gui/assets/index.html.
@@ -20,7 +20,7 @@ package main
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"encoding/binary"
 	"fmt"
 	"image"
@@ -38,6 +38,8 @@ var (
 	fullSVG string
 	//go:embed magpie-small.svg
 	smallSVG string
+	//go:embed model-router/*.png
+	modelIcons embed.FS
 )
 
 func main() {
@@ -75,7 +77,17 @@ func main() {
 		img = glyph(n)
 	case len(os.Args) == 4 && (os.Args[1] == "app" || os.Args[1] == "app-dark"):
 		n, _ := strconv.Atoi(os.Args[2])
-		img = app(n, os.Args[1] == "app-dark")
+		// Use the checked-in series verbatim, including the approved master.
+		// Both appearances use the same dark-background M design.
+		data, err := modelIcons.ReadFile(fmt.Sprintf("model-router/icon-%d.png", n))
+		if err == nil {
+			err = os.WriteFile(os.Args[3], data, 0644)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	case len(os.Args) == 4 && os.Args[1] == "win":
 		n, _ := strconv.Atoi(os.Args[2])
 		img = win(n)
@@ -527,9 +539,7 @@ func mask(rings [][][2]float64, n int, k float64) []bool {
 	return out
 }
 
-// glyph is the bird alone, black on clear, as big on an n-pixel canvas as
-// app draws it on its tile: the layer of build/darwin/AppIcon.icon, which
-// macOS 26 lays on a tile of its own, light or dark (#117).
+// glyph is the original bird alone, black on clear, for the legacy glyph command.
 func glyph(n int) image.Image {
 	S := float64(n)
 	k := S * 0.8 / 44
@@ -540,15 +550,6 @@ func glyph(n int) image.Image {
 		img.SetNRGBA(i%n, i/n, color.NRGBA{0, 0, 0, uint8(a*255 + 0.5)})
 	}
 	return img
-}
-
-// app draws a rounded square, white shading to the palest grey, with the
-// bird on it in ink, on macOS's icon grid: the tile is ~80% of the
-// canvas, the rest left clear as the Dock and Finder expect.
-func app(n int, dark bool) image.Image {
-	S := float64(n)
-	inset := S * 0.1
-	return tile(n, inset, (S-2*inset)*0.225, dark)
 }
 
 // win is the same tile as Windows draws an app's icon: filling its square,

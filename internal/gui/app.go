@@ -67,10 +67,9 @@ var winTrayIcon []byte
 //go:embed icon-1024.png
 var appIconLarge []byte
 
-// appIconFor is the icon the app hands the system: none on a Mac whose
-// bundle has AppIcon.icon compiled in (Assets.car), whose Dock then draws
-// it light or dark as macOS 26 has it, where a picture set at run time
-// stays light, a white tile in a dark Dock (#117).
+// appIconFor leaves a compiled AppIcon.icon (Assets.car) to macOS so the
+// system can apply its own mask and appearance. Without it, the approved M
+// artwork is supplied directly for the window and the Dock.
 func appIconFor() []byte {
 	if runtime.GOOS == "darwin" {
 		if exe, err := os.Executable(); err == nil {
@@ -571,9 +570,9 @@ func Run(version string, showMain bool, link string) error {
 	watchHide()
 	// The Dock icon opens the window, or goes to it where it is open. Wails
 	// would show every hidden window on it, the panel too, so the hook
-	// answers first and stops it. The icon flaps as the header logo does.
+	// answers first and stops it. The M artwork stays still: the old flap
+	// cuts the bird's paths out of the app icon, which would distort this mark.
 	h.app.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(e *application.ApplicationEvent) {
-		go dockFlap()
 		application.InvokeSync(h.reopenMain)
 		e.Cancel()
 	})
